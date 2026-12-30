@@ -4,6 +4,8 @@
 
 Лёгкий локальный редактор инженерной конституции [NaDevLaw](https://github.com/NaBrIks/NaDevLaw) поверх исходных `.md` файлов **без базы данных** (`.NET 11` Blazor Interactive Server + [`NaWebUI`](https://github.com/NaBrIks/NaWebUI)).
 
+![NaDevLaw.Editor — редактор инженерной конституции NaDevLaw](docs/images/nadevlaw-editor-cover.jpg)
+
 ## Возможности (v0.1.0)
 
 - **Навигация в верхней панели** (без пустого левого сайдбара): Редактор правил, Git Diff и проверка, Настройки.

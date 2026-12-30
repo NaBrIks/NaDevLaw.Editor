@@ -4,6 +4,8 @@
 
 Lightweight local flat-file editor for the [NaDevLaw](https://github.com/NaBrIks/NaDevLaw) engineering constitution — edits live `.md` rule files **without a database** (`.NET 11` Blazor Interactive Server + [`NaWebUI`](https://github.com/NaBrIks/NaWebUI)).
 
+![NaDevLaw.Editor — flat-file editor for the NaDevLaw engineering constitution](docs/images/nadevlaw-editor-cover.jpg)
+
 ## Features (v0.1.0)
 
 - **Top-bar navigation** (no empty left sidebar): Rules Editor, Git Diff & Check, Settings.
