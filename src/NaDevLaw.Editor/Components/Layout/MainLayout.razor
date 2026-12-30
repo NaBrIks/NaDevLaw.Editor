@@ -1,0 +1,53 @@
+@inherits LayoutComponentBase
+@inject NaAppearanceState Appearance
+@inject LawWorkspaceService Workspace
+@inject IJSRuntime JS
+
+<SectionContent SectionName="TopBarStats">
+    <nav class="law-top-nav" aria-label="Разделы">
+        <NavLink class="law-top-nav-link" href="" Match="NavLinkMatch.All">
+            <i class="ti ti-list-details" aria-hidden="true"></i>
+            <span>Редактор правил</span>
+        </NavLink>
+        <NavLink class="law-top-nav-link" href="diff">
+            <i class="ti ti-arrows-exchange" aria-hidden="true"></i>
+            <span>Git Diff и проверка</span>
+        </NavLink>
+        <NavLink class="law-top-nav-link" href="settings">
+            <i class="ti ti-settings" aria-hidden="true"></i>
+            <span>Настройки</span>
+        </NavLink>
+    </nav>
+    <span class="law-top-sep" aria-hidden="true"></span>
+    <span class="law-top-stat na-tabular" data-tooltip="Всего правил в загруженных файлах">
+        <i class="ti ti-books" aria-hidden="true"></i>
+        <span>@Workspace.TotalRulesCount</span>
+    </span>
+    <span class="law-top-stat na-tabular @(Workspace.Snapshot.Issues.Count > 0 ? "law-stat-danger" : "law-stat-ok")"
+          data-tooltip="Число нарушений проверки (лимит 150 строк, НЕЛЬЗЯ/НАДО, утечки)">
+        <i class="ti @(Workspace.Snapshot.Issues.Count > 0 ? "ti-alert-circle" : "ti-circle-check")" aria-hidden="true"></i>
+        <span>@Workspace.Snapshot.Issues.Count</span>
+    </span>
+</SectionContent>
+
+<NaAppShell Body="@Body">
+    <FooterContent>
+        <span class="na-mono law-footer-path">@Workspace.Snapshot.RepositoryPath</span>
+        <span class="law-footer-sep">|</span>
+        <span>@(Workspace.HasDirtyFiles ? "Есть несохранённые изменения" : "Все файлы сохранены")</span>
+    </FooterContent>
+</NaAppShell>
+
+@code {
+    private bool _hydrated;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_hydrated)
+        {
+            _hydrated = true;
+            await Appearance.LoadFromStorageAsync(JS);
+            StateHasChanged();
+        }
+    }
+}

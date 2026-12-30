@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>NaDevLaw.Editor</RootNamespace>
+    <AssemblyName>NaDevLaw.Editor</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NaWebUI.Core" Version="0.1.0" />
+    <PackageReference Include="NaWebUI.Tooltip" Version="0.1.0" />
+    <PackageReference Include="NaWebUI.Shell" Version="0.1.0" />
+  </ItemGroup>
+</Project>

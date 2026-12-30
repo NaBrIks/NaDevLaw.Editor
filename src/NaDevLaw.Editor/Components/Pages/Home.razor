@@ -1,0 +1,386 @@
+@page "/"
+
+<div class="law-workbench" @ref="_workbenchRef">
+    <aside class="law-tree-pane" aria-label="Дерево правил и документов">
+        <div class="law-tree-toolbar">
+            <input type="search"
+                   class="na-input law-search"
+                   placeholder="Фильтр по коду или тексту..."
+                   @bind="_searchQuery"
+                   @bind:event="oninput" />
+            <div class="law-toolbar-btns">
+                <button type="button"
+                        class="na-btn na-btn-primary"
+                        disabled="@(!Workspace.HasDirtyFiles)"
+                        data-tooltip="Атомарно записать изменённые .md файлы на диск"
+                        @onclick="SaveAllAsync">
+                    <i class="ti ti-device-floppy" aria-hidden="true"></i>
+                    <span>Сохранить</span>
+                </button>
+                <button type="button"
+                        class="na-icon-btn"
+                        aria-label="Развернуть всё"
+                        data-tooltip="Развернуть все домены и файлы"
+                        @onclick="ExpandAll">
+                    <i class="ti ti-arrows-maximize" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="na-icon-btn"
+                        aria-label="Свернуть всё"
+                        data-tooltip="Свернуть все домены и файлы"
+                        @onclick="CollapseAll">
+                    <i class="ti ti-minimize" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="na-icon-btn"
+                        aria-label="Перенумеровать всё"
+                        data-tooltip="Сквозная перенумерация 01..N с обновлением ссылок в .md и tools/*.py"
+                        @onclick="RenumberAllAsync">
+                    <i class="ti ti-list-numbers" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="na-icon-btn"
+                        aria-label="Перезагрузить с диска"
+                        data-tooltip="Перечитать все .md файлы с диска"
+                        @onclick="ReloadWithConfirmAsync">
+                    <i class="ti ti-refresh" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="na-icon-btn"
+                        aria-label="Проверить правила"
+                        data-tooltip="Выполнить локальную валидацию всех файлов"
+                        @onclick="ValidateNow">
+                    <i class="ti ti-circle-check" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="law-tree-scroll">
+            @{
+                var visibleRootDocs = Workspace.Snapshot.RootDocs.Where(MatchesDocQuery).ToList();
+            }
+            @if (visibleRootDocs.Count > 0)
+            {
+                <div class="law-root-docs">
+                    <div class="law-section-caption">Документы конституции</div>
+                    @foreach (var doc in visibleRootDocs)
+                    {
+                        var isDocSelected = _selectedDoc == doc;
+                        <button type="button"
+                                class="law-doc-row @(isDocSelected ? "is-selected" : string.Empty)"
+                                @onclick="() => SelectDoc(doc)">
+                            <i class="ti ti-book" aria-hidden="true"></i>
+                            <span class="law-file-name">@doc.DisplayTitle</span>
+                            @if (doc.IsDirty)
+                            {
+                                <span class="law-dirty-dot" data-tooltip="Есть несохранённые правки"></span>
+                            }
+                            <span class="law-file-lines na-tabular">@doc.LineCount</span>
+                        </button>
+                    }
+                </div>
+            }
+
+            @foreach (var domain in Workspace.Snapshot.Domains)
+            {
+                var readmeMatches = domain.ReadmeDoc is not null && MatchesDocQuery(domain.ReadmeDoc);
+                var domainHasVisibleFiles = domain.Files.Any(f => string.IsNullOrWhiteSpace(_searchQuery) || FilterRules(f).Any());
+                if (!string.IsNullOrWhiteSpace(_searchQuery) && !readmeMatches && !domainHasVisibleFiles)
+                {
+                    continue;
+                }
+
+                var domainExpanded = IsDomainExpanded(domain.FolderName);
+                var domainGuardedCount = domain.Files.Sum(f => f.Rules.Count(r => r.IsGuardedInChecker));
+                <div class="law-domain-group">
+                    <button type="button" class="law-domain-row" @onclick="() => ToggleDomain(domain.FolderName)">
+                        <i class="ti @(domainExpanded ? "ti-folder-open" : "ti-folder")" aria-hidden="true"></i>
+                        <span class="law-guard-slot">
+                            @if (domainGuardedCount > 0)
+                            {
+                                <i class="ti ti-lock law-guard-icon"
+                                   aria-hidden="true"
+                                   data-tooltip="Механические проверки в домене: @domainGuardedCount"></i>
+                            }
+                        </span>
+                        <span class="law-domain-title">@domain.DisplayTitle</span>
+                        <span class="law-count na-tabular">@domain.Files.Sum(f => f.Rules.Count)</span>
+                    </button>
+
+                    @if (domainExpanded)
+                    {
+                        @if (domain.ReadmeDoc is not null && readmeMatches)
+                        {
+                            var isReadmeSelected = _selectedDoc == domain.ReadmeDoc;
+                            <button type="button"
+                                    class="law-doc-row law-doc-nested @(isReadmeSelected ? "is-selected" : string.Empty)"
+                                    @onclick="() => SelectDoc(domain.ReadmeDoc)">
+                                <i class="ti ti-book" aria-hidden="true"></i>
+                                <span class="law-file-name">@domain.ReadmeDoc.DisplayTitle</span>
+                                @if (domain.ReadmeDoc.IsDirty)
+                                {
+                                    <span class="law-dirty-dot" data-tooltip="Есть несохранённые правки"></span>
+                                }
+                                <span class="law-file-lines na-tabular">@domain.ReadmeDoc.LineCount</span>
+                            </button>
+                        }
+
+                        @foreach (var file in domain.Files)
+                        {
+                            var visibleRules = FilterRules(file).ToList();
+                            if (!string.IsNullOrWhiteSpace(_searchQuery) && visibleRules.Count == 0)
+                            {
+                                continue;
+                            }
+
+                            var lineCount = LawMarkdownCodec.CountLines(file);
+                            var fileGuardedCount = file.Rules.Count(r => r.IsGuardedInChecker);
+                            var lineClass = lineCount > 150 ? "law-lines-bad" : lineCount > 135 ? "law-lines-warn" : string.Empty;
+                            var fileKey = file.RelativePath;
+                            var isFileDropTarget = _dropTargetKey == fileKey;
+
+                            <div class="law-file-block">
+                                <div class="law-file-row @(isFileDropTarget ? "law-drop-target" : string.Empty)"
+                                     @ondragover:preventDefault
+                                     @ondragenter="() => _dropTargetKey = fileKey"
+                                     @ondrop="() => DropOnFile(file)">
+                                    <button type="button" class="law-file-select" @onclick="() => ToggleFile(file.RelativePath)">
+                                        <i class="ti ti-file-text" aria-hidden="true"></i>
+                                        <span class="law-guard-slot">
+                                            @if (fileGuardedCount > 0)
+                                            {
+                                                <i class="ti ti-lock law-guard-icon"
+                                                   aria-hidden="true"
+                                                   data-tooltip="Механические проверки в файле: @fileGuardedCount"></i>
+                                            }
+                                        </span>
+                                        <span class="law-file-name">@Path.GetFileName(file.RelativePath)</span>
+                                        @if (file.IsDirty)
+                                        {
+                                            <span class="law-dirty-dot" data-tooltip="Есть несохранённые правки"></span>
+                                        }
+                                    </button>
+                                    <span class="law-file-lines na-tabular @lineClass" data-tooltip="Строк после сериализации (лимит 150)">@lineCount/150</span>
+                                    <button type="button"
+                                            class="na-icon-btn"
+                                            aria-label="Добавить правило"
+                                            data-tooltip="Добавить новое правило в конец файла"
+                                            @onclick="() => AddRuleToFile(file)">
+                                        <i class="ti ti-plus" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+
+                                @if (IsFileExpanded(file.RelativePath))
+                                {
+                                    @for (var i = 0; i < visibleRules.Count; i++)
+                                    {
+                                        var rule = visibleRules[i];
+                                        var isSelected = _selectedDoc is null && _selectedRule?.InternalKey == rule.InternalKey;
+                                        var ruleDropKey = rule.InternalKey.ToString();
+                                        var isDropOver = _dropTargetKey == ruleDropKey;
+
+                                        <div class="law-rule-row @(isSelected ? "is-selected" : string.Empty) @(isDropOver ? "law-drop-target" : string.Empty)"
+                                             draggable="true"
+                                             @ondragstart="() => StartDrag(file, rule)"
+                                             @ondragend="ClearDrag"
+                                             @ondragover:preventDefault
+                                             @ondragenter="() => _dropTargetKey = ruleDropKey"
+                                             @ondrop="() => DropOnRule(file, rule)"
+                                             @onclick="() => SelectRule(file, rule)">
+                                            <i class="ti ti-grip-horizontal law-grip" aria-hidden="true"></i>
+                                            <span class="law-rule-id na-mono">@rule.Id</span>
+                                            <span class="law-guard-slot">
+                                                @if (rule.IsGuardedInChecker)
+                                                {
+                                                    <i class="ti ti-lock law-guard-icon"
+                                                       aria-hidden="true"
+                                                       data-tooltip="@BuildReferenceTooltip(rule)"></i>
+                                                }
+                                            </span>
+                                            <span class="law-rule-title">@rule.Title</span>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    </aside>
+
+    <div class="law-splitter"
+         @ref="_splitterRef"
+         role="separator"
+         aria-orientation="vertical"
+         aria-label="Изменить ширину дерева"
+         data-tooltip="Потяни для изменения ширины (двойной клик — сброс)"></div>
+
+    <section class="law-editor-pane" aria-label="Редактор правила или документа">
+        @if (_selectedDoc is not null)
+        {
+            <header class="law-doc-head">
+                <span class="law-id-badge na-mono">DOC</span>
+                <span class="law-doc-path na-mono">@_selectedDoc.RelativePath</span>
+                <div class="law-doc-mode-group" role="group" aria-label="Режим отображения документа">
+                    <button type="button"
+                            class="law-mode-btn @(_docViewMode == "edit" ? "is-active" : string.Empty)"
+                            @onclick='() => _docViewMode = "edit"'>Редактор</button>
+                    <button type="button"
+                            class="law-mode-btn @(_docViewMode == "split" ? "is-active" : string.Empty)"
+                            @onclick='() => _docViewMode = "split"'>Оба</button>
+                    <button type="button"
+                            class="law-mode-btn @(_docViewMode == "preview" ? "is-active" : string.Empty)"
+                            @onclick='() => _docViewMode = "preview"'>Просмотр</button>
+                </div>
+            </header>
+
+            <div class="law-doc-body law-doc-mode-@_docViewMode">
+                @if (_docViewMode is "edit" or "split")
+                {
+                    <textarea class="na-input law-doc-textarea na-mono"
+                              aria-label="Текст Markdown-документа"
+                              value="@_selectedDoc.Content"
+                              @oninput="e => UpdateDocContent(e.Value?.ToString() ?? string.Empty)"></textarea>
+                }
+                @if (_docViewMode is "preview" or "split")
+                {
+                    <div class="law-md-preview">
+                        @((MarkupString)SimpleMarkdownRenderer.ToHtml(_selectedDoc.Content))
+                    </div>
+                }
+            </div>
+
+            <footer class="law-editor-status">
+                <span class="law-status-muted">Сохранение вместе с правилами по кнопке «Сохранить»</span>
+                <span class="na-spacer"></span>
+                <span class="na-tabular law-status-lines">Строк в документе: @_selectedDoc.LineCount</span>
+            </footer>
+        }
+        else if (_selectedFile is not null && _selectedRule is not null)
+        {
+            <header class="law-editor-head">
+                <span class="law-id-badge na-mono">@_selectedRule.Id</span>
+                <input type="text"
+                       class="na-input law-title-input"
+                       aria-label="Заголовок правила"
+                       value="@_selectedRule.Title"
+                       @oninput="e => UpdateRuleField(r => r.Title = e.Value?.ToString() ?? string.Empty)" />
+                <div class="law-head-actions">
+                    <button type="button"
+                            class="na-icon-btn"
+                            aria-label="Поднять выше"
+                            disabled="@(!CanMoveUp())"
+                            data-tooltip="Переместить правило выше в файле"
+                            @onclick="MoveSelectedUp">
+                        <i class="ti ti-arrow-up" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="na-icon-btn"
+                            aria-label="Опустить ниже"
+                            disabled="@(!CanMoveDown())"
+                            data-tooltip="Переместить правило ниже в файле"
+                            @onclick="MoveSelectedDown">
+                        <i class="ti ti-arrow-down" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="na-icon-btn law-btn-danger"
+                            aria-label="Удалить правило"
+                            data-tooltip="Удалить правило (через модальное подтверждение)"
+                            @onclick="DeleteSelectedAsync">
+                        <i class="ti ti-trash" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="law-editor-meta">
+                <span class="na-mono">@_selectedFile.RelativePath</span>
+                @if (_selectedRule.IsGuardedInChecker)
+                {
+                    <span class="law-meta-shield" data-tooltip="Код правила привязан через @@guard в tools/check-project.py">
+                        <i class="ti ti-lock" aria-hidden="true"></i>
+                        tools/check-project.py
+                    </span>
+                }
+                @if (_selectedRule.ReferencedInFiles.Count > 0)
+                {
+                    <span class="law-meta-refs" data-tooltip="@string.Join(", ", _selectedRule.ReferencedInFiles)">
+                        Ссылки: @_selectedRule.ReferencedInFiles.Count
+                    </span>
+                }
+            </div>
+
+            <div class="law-editor-scroll">
+                <div class="law-field-card">
+                    <label class="law-field-label" for="rule-body">
+                        <i class="ti ti-file-text" aria-hidden="true"></i>
+                        <span>Вводная часть (проверяемая формулировка правила)</span>
+                    </label>
+                    <textarea id="rule-body"
+                              class="na-input law-textarea"
+                              rows="5"
+                              value="@_selectedRule.Body"
+                              @oninput="e => UpdateRuleField(r => r.Body = e.Value?.ToString() ?? string.Empty)"></textarea>
+                </div>
+
+                <div class="law-field-card law-card-good">
+                    <label class="law-field-label law-label-good" for="rule-good">
+                        <i class="ti ti-check" aria-hidden="true"></i>
+                        <span>НАДО (эталонное решение)</span>
+                    </label>
+                    <textarea id="rule-good"
+                              class="na-input law-textarea law-textarea-good"
+                              rows="3"
+                              value="@_selectedRule.GoodExample"
+                              @oninput="e => UpdateRuleField(r => r.GoodExample = e.Value?.ToString() ?? string.Empty)"></textarea>
+                </div>
+
+                <div class="law-field-card law-card-bad">
+                    <label class="law-field-label law-label-bad" for="rule-bad">
+                        <i class="ti ti-ban" aria-hidden="true"></i>
+                        <span>НЕЛЬЗЯ (антипаттерн / типичный срыв)</span>
+                    </label>
+                    <textarea id="rule-bad"
+                              class="na-input law-textarea law-textarea-bad"
+                              rows="3"
+                              value="@_selectedRule.BadExample"
+                              @oninput="e => UpdateRuleField(r => r.BadExample = e.Value?.ToString() ?? string.Empty)"></textarea>
+                </div>
+
+                @foreach (var snippet in _selectedRule.GuardSnippets)
+                {
+                    <div class="law-field-card law-card-guard">
+                        <div class="law-guard-head">
+                            <span class="law-field-label law-label-guard">
+                                <i class="ti ti-lock" aria-hidden="true"></i>
+                                <span>Механическая проверка (@snippet.FunctionName)</span>
+                            </span>
+                            <span class="na-mono law-guard-loc">@snippet.SourceFile:@snippet.StartLine</span>
+                        </div>
+                        <pre class="law-guard-code na-mono">@snippet.Code</pre>
+                    </div>
+                }
+            </div>
+
+            <footer class="law-editor-status">
+                @if (Workspace.Snapshot.PendingRenames.Count > 0)
+                {
+                    <span class="law-status-rename na-mono" data-tooltip="Последнее переименование при перетаскивании">
+                        <i class="ti ti-arrows-exchange" aria-hidden="true"></i>
+                        Переименовано: @Workspace.Snapshot.PendingRenames.Count (последнее: @Workspace.Snapshot.PendingRenames[^1].OldId <i class="ti ti-arrow-right" aria-hidden="true"></i> @Workspace.Snapshot.PendingRenames[^1].NewId)
+                    </span>
+                }
+                else
+                {
+                    <span class="law-status-muted">Перетащи правило в дереве слева для перестановки или переноса в другой файл</span>
+                }
+                <span class="na-spacer"></span>
+                <span class="na-tabular law-status-lines">Строк в файле: @LawMarkdownCodec.CountLines(_selectedFile) / 150</span>
+            </footer>
+        }
+        else
+        {
+            <div class="law-empty">Выбери правило или документ в дереве слева.</div>
+        }
+    </section>
+</div>

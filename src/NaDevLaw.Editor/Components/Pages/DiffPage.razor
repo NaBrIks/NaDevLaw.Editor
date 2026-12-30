@@ -1,0 +1,43 @@
+@page "/diff"
+
+<div class="law-diff-page">
+    <header class="law-diff-head">
+        <h1>Git Diff и проверка конституции</h1>
+        <div class="law-head-actions">
+            <button type="button" class="na-btn" data-tooltip="Обновить вывод git diff" @onclick="RefreshDiffAsync">
+                <i class="ti ti-refresh" aria-hidden="true"></i>
+                <span>Обновить</span>
+            </button>
+            <button type="button" class="na-btn" disabled="@string.IsNullOrWhiteSpace(_diffText)" data-tooltip="Скопировать diff для передачи ИИ-агенту" @onclick="CopyDiffAsync">
+                <i class="ti ti-clipboard" aria-hidden="true"></i>
+                <span>Копировать diff</span>
+            </button>
+            <button type="button" class="na-btn na-btn-primary" data-tooltip="Запустить tools/check-constitution.py" @onclick="RunCheckerAsync">
+                <i class="ti ti-circle-check" aria-hidden="true"></i>
+                <span>Запустить check-constitution.py</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="law-diff-grid">
+        <section class="law-diff-panel">
+            <h2><i class="ti ti-arrows-exchange" aria-hidden="true"></i> git diff (@Workspace.Snapshot.RepositoryPath)</h2>
+            <pre class="law-diff-view na-mono">@if (string.IsNullOrWhiteSpace(_diffText))
+{
+    <span class="law-status-muted">Изменений относительно HEAD нет.</span>
+}
+else
+{
+    @foreach (var line in _diffLines)
+    {
+        <span class="law-diff-line @ClassifyDiffLine(line)">@line</span>
+    }
+}</pre>
+        </section>
+
+        <section class="law-diff-panel">
+            <h2><i class="ti ti-terminal-2" aria-hidden="true"></i> Вывод tools/check-constitution.py</h2>
+            <pre class="law-diff-view na-mono @(_checkerExitCode == 0 ? "law-checker-ok" : _checkerExitCode is null ? string.Empty : "law-checker-fail")">@(_checkerOutput ?? "Нажми «Запустить check-constitution.py» для полной проверки.")</pre>
+        </section>
+    </div>
+</div>

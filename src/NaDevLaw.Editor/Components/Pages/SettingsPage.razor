@@ -1,0 +1,51 @@
+@page "/settings"
+@inject LawWorkspaceService Workspace
+@inject LawEditorOptions Options
+
+<div class="law-settings-page">
+    <h1>Настройки и сводка репозитория</h1>
+    <table class="law-summary-table">
+        <tbody>
+            <tr>
+                <th>Путь к конституции</th>
+                <td class="na-mono">@Workspace.Snapshot.RepositoryPath</td>
+            </tr>
+            <tr>
+                <th>Источник пути</th>
+                <td class="na-mono">@Options.RepositoryPathSource <span class="na-muted">(переопределение: NADEVLAW_REPO или --repo &lt;путь&gt;)</span></td>
+            </tr>
+            <tr>
+                <th>Доменов</th>
+                <td class="na-tabular">@Workspace.Snapshot.Domains.Count</td>
+            </tr>
+            <tr>
+                <th>Файлов правил</th>
+                <td class="na-tabular">@Workspace.Snapshot.Domains.Sum(d => d.Files.Count)</td>
+            </tr>
+            <tr>
+                <th>Всего правил</th>
+                <td class="na-tabular">@Workspace.TotalRulesCount</td>
+            </tr>
+            <tr>
+                <th>Защищено tools/check-project.py</th>
+                <td class="na-tabular">@GuardedRules.Count</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>Правила с привязкой к tools/check-project.py (@("@guard"))</h2>
+    <div class="law-guarded-list">
+        @foreach (var item in GuardedRules)
+        {
+            <span class="law-id-badge na-mono" data-tooltip="@item.Title">@item.Id</span>
+        }
+    </div>
+</div>
+
+@code {
+    private List<LawRule> GuardedRules => Workspace.Snapshot.Domains
+        .SelectMany(d => d.Files)
+        .SelectMany(f => f.Rules)
+        .Where(r => r.IsGuardedInChecker)
+        .ToList();
+}

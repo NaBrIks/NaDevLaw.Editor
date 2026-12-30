@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NaDevLaw.Editor/NaDevLaw.Editor.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NaDevLaw.Editor.Tests/NaDevLaw.Editor.Tests.csproj" />
+  </Folder>
+</Solution>
